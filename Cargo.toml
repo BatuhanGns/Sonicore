@@ -1,0 +1,51 @@
+[package]
+name = "sonicore"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.75"
+authors = ["BatuhanGns", "DSP & MIR Engineering"]
+description = "Deterministic Audio Feature Engine — Rust, DSP-based, no machine learning."
+license = "Apache-2.0"
+repository = "https://github.com/BatuhanGns/Sonicore"
+homepage = "https://github.com/BatuhanGns/Sonicore"
+documentation = "https://docs.rs/sonicore"
+readme = "README.md"
+keywords = ["dsp", "mir", "audio", "bpm", "music-features"]
+categories = ["multimedia::audio", "science"]
+exclude = [
+    "test_audio/**",
+    "V0.5.*.md",
+    "V0.6.*.md",
+    "SONICORE_*.md",
+    "RELEASE_NOTES_*.md",
+    "scripts/**",
+    "clippy.toml",
+    "rustfmt.toml",
+    "*.tar.gz",
+    "*.crate",
+]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+ndarray = "0.16"
+rayon = "1.10"
+rubato = "0.15"
+rustfft = "6.2"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+symphonia = { version = "0.5", features = ["wav", "flac", "mp3", "pcm"] }
+thiserror = "2.0"
+
+[dev-dependencies]
+approx = "0.5"
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "bench"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

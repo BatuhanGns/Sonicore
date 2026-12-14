@@ -1,0 +1,14 @@
+Sonicore
+Copyright 2026 BatuhanGns
+
+This product includes software developed by BatuhanGns and Sonicore contributors
+(https://github.com/BatuhanGns/Sonicore), licensed under the Apache License, Version 2.0.
+
+Third-Party Notices:
+- Symphonia (symphonia v0.5.5 and associated symphonia-* crates) is licensed under
+  the Mozilla Public License 2.0 (MPL-2.0). Source code for Symphonia is available
+  at https://github.com/pdeljanov/Symphonia.
+- Other direct and transitive Rust dependencies (anyhow, clap, ndarray, rayon,
+  rubato, rustfft, serde, serde_json, thiserror, and their transitive crates) are
+  licensed under permissive licenses (MIT, Apache-2.0, BSD-3-Clause, Zlib,
+  Unicode-3.0, or Unlicense).
