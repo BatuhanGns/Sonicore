@@ -33,13 +33,13 @@ pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<(Vec<f64>, u32)> {
     let mut format = probed.format;
     let track = format
         .default_track()
-        .ok_or_else(|| EngineError::Decode("Varsayılan ses izi bulunamadı".to_string()))?;
+        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
 
     let track_id = track.id;
     let sr = track
         .codec_params
         .sample_rate
-        .ok_or_else(|| EngineError::Decode("Örnekleme hızı okunamadı".to_string()))?;
+        .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))?;
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())

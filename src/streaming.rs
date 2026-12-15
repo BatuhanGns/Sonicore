@@ -38,12 +38,12 @@ pub fn probe_sample_rate<P: AsRef<Path>>(path: P) -> Result<u32> {
     let track = probed
         .format
         .default_track()
-        .ok_or_else(|| EngineError::Decode("Varsayılan ses izi bulunamadı".to_string()))?;
+        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
 
     track
         .codec_params
         .sample_rate
-        .ok_or_else(|| EngineError::Decode("Örnekleme hızı okunamadı".to_string()))
+        .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))
 }
 
 /// `symphonia` ile ses dosyasını paket bazlı çözer; tam dosya PCM vektörü oluşturmadan
@@ -74,13 +74,13 @@ where
     let mut format = probed.format;
     let track = format
         .default_track()
-        .ok_or_else(|| EngineError::Decode("Varsayılan ses izi bulunamadı".to_string()))?;
+        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
 
     let track_id = track.id;
     let sr = track
         .codec_params
         .sample_rate
-        .ok_or_else(|| EngineError::Decode("Örnekleme hızı okunamadı".to_string()))?;
+        .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))?;
 
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())

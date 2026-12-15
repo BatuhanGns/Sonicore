@@ -1,53 +1,112 @@
+use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
-use anyhow::Context;
 use clap::Parser;
-use sonicore::MusicFeatureEngine;
+use sonicore::{EngineError, MusicFeatureEngine};
 
 #[derive(Debug, Parser)]
 #[command(
     name = "sonicore",
     version,
-    about = "Deterministik DSP tabanlı müzik özellik çıkarma motoru (ML yok)"
+    about = "Deterministic DSP-based audio feature extraction engine (no machine learning)"
 )]
 struct Cli {
-    /// Analiz edilecek ses dosyası yolu (WAV, FLAC, MP3)
+    /// Path to the audio file to analyze (WAV, FLAC, MP3)
     #[arg(short, long, value_name = "PATH")]
     input: PathBuf,
 
-    /// JSON formatında çıktı üret
+    /// Emit compact JSON output
     #[arg(long, default_value_t = false)]
     json: bool,
 
-    /// Okunabilir (pretty-printed) JSON çıktısı üret
+    /// Emit pretty-printed JSON output
     #[arg(long, default_value_t = false)]
     pretty: bool,
 
-    /// Çıktıya bağımsız FeatureConfidences göstergelerini dahil et
+    /// Include independent FeatureConfidences indicators in the output
     #[arg(long, default_value_t = false)]
     confidence: bool,
 }
 
-fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
+fn print_error(path: &std::path::Path, err: &EngineError) {
+    let p = path.display();
+    match err {
+        EngineError::Io(io_err) => match io_err.kind() {
+            ErrorKind::NotFound => {
+                eprintln!("error: Input file not found: {p}");
+                eprintln!("detail: {io_err}");
+                eprintln!("hint: Check the file path and try again.");
+            }
+            ErrorKind::PermissionDenied => {
+                eprintln!("error: Failed to read input file (permission denied): {p}");
+                eprintln!("detail: {io_err}");
+                eprintln!("hint: Check file permissions and try again.");
+            }
+            _ => {
+                eprintln!("error: Failed to read input file: {p}");
+                eprintln!("detail: {io_err}");
+            }
+        },
+        EngineError::Decode(msg) => {
+            if msg.contains("unsupported feature") || msg.contains("no suitable") {
+                eprintln!("error: Unsupported or invalid audio format: {p}");
+                eprintln!("detail: {msg}");
+                eprintln!("hint: Supported formats are WAV, FLAC, and MP3.");
+            } else {
+                eprintln!("error: Failed to decode audio file: {p}");
+                eprintln!("detail: {msg}");
+                eprintln!(
+                    "hint: Verify that the file is a valid, uncorrupted WAV, FLAC, or MP3 file."
+                );
+            }
+        }
+        EngineError::EmptyAudio => {
+            eprintln!("error: Audio data is empty or has an invalid sample rate: {p}");
+            eprintln!("hint: Provide a non-empty WAV, FLAC, or MP3 file.");
+        }
+        EngineError::Resample(msg) => {
+            eprintln!("error: Failed to resample audio file: {p}");
+            eprintln!("detail: {msg}");
+        }
+        EngineError::InvalidConfig(msg) => {
+            eprintln!("error: Invalid engine configuration");
+            eprintln!("detail: {msg}");
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<(), ExitCode> {
     let engine = MusicFeatureEngine::new();
-    let analysis = engine
-        .analyze_path_with_confidence(&cli.input)
-        .with_context(|| format!("Ses dosyası analiz edilemedi: {}", cli.input.display()))?;
+    let analysis = match engine.analyze_path_with_confidence(&cli.input) {
+        Ok(res) => res,
+        Err(err) => {
+            print_error(&cli.input, &err);
+            return Err(ExitCode::from(1));
+        }
+    };
 
     if cli.json || cli.pretty {
-        let out = if cli.confidence {
+        let json_res = if cli.confidence {
             if cli.pretty {
-                serde_json::to_string_pretty(&analysis)?
+                serde_json::to_string_pretty(&analysis)
             } else {
-                serde_json::to_string(&analysis)?
+                serde_json::to_string(&analysis)
             }
         } else if cli.pretty {
-            serde_json::to_string_pretty(&analysis.features)?
+            serde_json::to_string_pretty(&analysis.features)
         } else {
-            serde_json::to_string(&analysis.features)?
+            serde_json::to_string(&analysis.features)
         };
-        println!("{out}");
+
+        match json_res {
+            Ok(out) => println!("{out}"),
+            Err(err) => {
+                eprintln!("error: Failed to serialize analysis output to JSON");
+                eprintln!("detail: {err}");
+                return Err(ExitCode::from(1));
+            }
+        }
     } else {
         let f = &analysis.features;
         println!("acousticness : {:.4}", f.acousticness);
@@ -57,7 +116,7 @@ fn main() -> anyhow::Result<()> {
         println!("valence      : {:.4}", f.valence);
         if cli.confidence {
             let c = &analysis.confidences;
-            println!("--- confidences (evidence, not calibrated probability) ---");
+            println!("--- confidences (evidence indicators, not calibrated probabilities) ---");
             println!("conf.acousticness : {:.4}", c.acousticness);
             println!("conf.energy       : {:.4}", c.energy);
             println!("conf.bpm          : {:.4}", c.bpm);
@@ -67,4 +126,12 @@ fn main() -> anyhow::Result<()> {
     }
 
     Ok(())
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    match run(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(code) => code,
+    }
 }

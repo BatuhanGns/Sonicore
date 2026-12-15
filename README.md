@@ -4,7 +4,7 @@
 
 *Deterministic Audio Feature Engine — Rust, DSP-based, no machine learning.*
 
-Sonicore is a 100% deterministic, ML-free Digital Signal Processing (DSP) library and CLI tool written in safe Rust (`#![forbid(unsafe_code)]`) for extracting five core musical features from audio files (`WAV`, `FLAC`, `MP3`):
+Sonicore (**v1.0.1**) is a 100% deterministic, ML-free Digital Signal Processing (DSP) library and CLI tool written in safe Rust (`#![forbid(unsafe_code)]`) for extracting five core musical features from audio files (`WAV`, `FLAC`, `MP3`):
 
 - **Acousticness** (`0.0..=1.0`)
 - **Energy** (`0.0..=1.0`)
@@ -32,7 +32,6 @@ Each feature is accompanied by an independent, non-probabilistic evidence indica
   - `BPM` returns `0.0` when rhythmic pulse is absent, too short (`< 1.5s`), or rhythmically ambiguous.
   - `Valence` is a structural music-theoretic indicator (mode, consonance, tonal brightness, tempo), not a direct measurement of human emotion.
   - Heavy reverb, distortion, or lo-fi effects on acoustic recordings can shift `Acousticness` toward electronic spectral profiles.
-  - CLI `--help` and runtime error messages are currently localized in Turkish.
 
 ---
 
@@ -59,7 +58,7 @@ Example JSON output (`sonicore --input track.wav --json --confidence`):
 
 ## Benchmarks & Hardware Scope
 
-On a 20-track real audio benchmark (`WAV` + `MP3`, `3334.85s` total audio) running on Linux `x86_64` (`Intel Xeon Platinum 8481C`, 2 vCPU, `7.8 GiB` RAM, `rustc 1.100.1`), `sonicore` processes the full suite at **~46.3× real-time** with **~6.4 MB Peak RSS**. Performance measurements reflect single-process CLI execution on this hardware; only Linux `x86_64` has been directly tested in this environment (see [INSTALL.md](INSTALL.md) and [BENCHMARKS.md](BENCHMARKS.md)).
+On a 20-track real audio benchmark (`WAV` + `MP3`, `3334.85s` total audio) running on Linux `x86_64` (`Intel Xeon Platinum 8481C`, 2 vCPU, `7.8 GiB` RAM, `rustc 1.100.1`), `sonicore` processes the full suite at **~46× real-time** with **~6.4 MB Peak RSS**. Performance measurements reflect single-process CLI execution on this hardware; only Linux `x86_64` has been directly tested in this environment (see [INSTALL.md](INSTALL.md) and [BENCHMARKS.md](BENCHMARKS.md)).
 
 ---
 
@@ -69,7 +68,7 @@ On a 20-track real audio benchmark (`WAV` + `MP3`, `3334.85s` total audio) runni
 - [CLI_USAGE.md](CLI_USAGE.md) — Command-line options, JSON formats, exit codes, and examples
 - [ALGORITHM_OVERVIEW.md](ALGORITHM_OVERVIEW.md) — DSP pipeline, feature formulas, confidence metrics, and limitations
 - [BENCHMARKS.md](BENCHMARKS.md) — Performance progression, methodology, and hardware limitations
-- [CHANGELOG.md](CHANGELOG.md) — Release history from `V4.6` through `1.0.0`
+- [CHANGELOG.md](CHANGELOG.md) — Release history from `V4.6` through `1.0.1`
 
 ---
 

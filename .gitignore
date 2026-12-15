@@ -1,8 +1,6 @@
-/target/
-*.profraw
-*.profdata
+/target
+**/*.rs.bk
+*.wav
+*.mp3
+*.flac
 .DS_Store
-Thumbs.db
-.env
-.env.*
-!.env.example

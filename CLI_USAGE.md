@@ -10,12 +10,12 @@ sonicore [OPTIONS] --input <PATH>
 
 | Flag | Short | Argument | Default | Description |
 |---|---|---|---|---|
-| `--input` | `-i` | `<PATH>` | *(required)* | Path to audio file (`WAV`, `FLAC`, `MP3`) |
-| `--json` | — | none | `false` | Emit compact single-line JSON output |
+| `--input` | `-i` | `<PATH>` | *(required)* | Path to the audio file to analyze (`WAV`, `FLAC`, `MP3`) |
+| `--json` | — | none | `false` | Emit compact JSON output |
 | `--pretty` | — | none | `false` | Emit pretty-printed JSON output (takes precedence if combined with `--json`) |
-| `--confidence` | — | none | `false` | Include independent `FeatureConfidences` indicators |
-| `--help` | `-h` | none | — | Print help information |
-| `--version` | `-V` | none | — | Print version information (`sonicore 1.0.0`) |
+| `--confidence` | — | none | `false` | Include independent `FeatureConfidences` indicators in the output |
+| `--help` | `-h` | none | — | Print help |
+| `--version` | `-V` | none | — | Print version (`sonicore 1.0.1`) |
 
 ## Examples
 
@@ -46,7 +46,7 @@ sonicore --input track.wav --json
 ### 3. Pretty JSON with Confidence Indicators
 
 ```bash
-sonicore --input track.wav --pretty --confidence
+sonicore --input track.wav --json --pretty --confidence
 ```
 
 ```json
@@ -68,10 +68,16 @@ sonicore --input track.wav --pretty --confidence
 }
 ```
 
-## Exit Codes & Error Handling
+## Exit Codes & Standardized Error Output
 
-- `0`: Success; results written to `stdout`.
-- `1`: Runtime I/O or decoding failure (e.g. nonexistent file, permission denied, empty file, corrupt WAV/MP3, unsupported format). Error context is written to `stderr`.
-- `2`: CLI argument parsing error (missing `--input`, unknown flag, duplicate `--input`). Usage hint is written to `stderr`.
+- `0`: Success; analysis results are written to `stdout`. In JSON mode (`--json` or `--pretty`), `stdout` contains only valid JSON.
+- `1`: Runtime I/O, decoding, resampling, or configuration error. Standardized `error:`, `detail:`, and `hint:` lines are written to `stderr`.
+- `2`: CLI argument parsing error (missing `--input`, unknown flag, duplicate `--input`). Usage information is written to `stderr`.
 
-> **Note:** `--help` descriptions and runtime error messages in `src/main.rs` / `src/error.rs` are currently localized in Turkish.
+Example error output (`sonicore --input missing.wav`):
+
+```text
+error: Input file not found: missing.wav
+detail: No such file or directory (os error 2)
+hint: Check the file path and try again.
+```

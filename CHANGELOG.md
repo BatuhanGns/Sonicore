@@ -2,6 +2,15 @@
 
 All notable changes to **Sonicore** (formerly `music-feature-engine`) are documented in this file.
 
+## [1.0.1] - 2026-12-15
+
+### CLI & Documentation
+- CLI output fully translated to English.
+- Improved error messages.
+- Standardized command-line feedback.
+- Improved CLI documentation.
+- No changes to DSP algorithms or feature calculations.
+
 ## [1.0.0] - 2026-12-14
 
 ### Rebranding & Release Preparation

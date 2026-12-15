@@ -134,7 +134,7 @@ impl MusicFeatureEngine {
     {
         if self.sr == 0 || self.n_fft == 0 || self.hop_length == 0 {
             return Err(EngineError::InvalidConfig(
-                "sr, n_fft ve hop_length sıfırdan büyük olmalıdır".to_string(),
+                "sr, n_fft, and hop_length must be greater than zero".to_string(),
             ));
         }
         if src_sr == 0 {

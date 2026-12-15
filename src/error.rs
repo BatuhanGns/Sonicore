@@ -1,21 +1,21 @@
 use thiserror::Error;
 
-/// Müzik özellik çıkarma motoru hata türleri.
+/// Error types returned by the Sonicore audio feature extraction engine.
 #[derive(Debug, Error)]
 pub enum EngineError {
-    #[error("Giriş/çıkış hatası: {0}")]
+    #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
 
-    #[error("Ses dosyası çözülemedi: {0}")]
+    #[error("Failed to decode audio file: {0}")]
     Decode(String),
 
-    #[error("Yeniden örnekleme (resampling) hatası: {0}")]
+    #[error("Resampling error: {0}")]
     Resample(String),
 
-    #[error("Geçersiz yapılandırma: {0}")]
+    #[error("Invalid configuration: {0}")]
     InvalidConfig(String),
 
-    #[error("Ses verisi boş veya geçersiz örnekleme hızı")]
+    #[error("Audio data is empty or has an invalid sample rate")]
     EmptyAudio,
 }
 
