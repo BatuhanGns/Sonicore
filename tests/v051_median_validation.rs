@@ -10,6 +10,7 @@ fn new_median_17(vals: &[f64; 17]) -> f64 {
 }
 
 #[test]
+#[allow(clippy::approx_constant)]
 fn v051_median17_bit_exact_equivalence() {
     // 1. Tamamen eşit değerler
     for &x in &[

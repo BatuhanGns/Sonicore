@@ -2,6 +2,17 @@
 
 All notable changes to **Sonicore** (formerly `music-feature-engine`) are documented in this file.
 
+## [1.1.0] - 2026-12-16
+
+### Real-World Calibration, Tempo Reliability & Feature Distribution
+- **BPM Reliability & Relaxed Window Consensus (`src/features/bpm.rs`, `src/engine.rs`):** Replaced unweighted `8s/2s` window percentile consensus and binary octave-conflict rejection (`octave_conflict_ratio >= 0.25`) with pulse-clarity-weighted `8s/1.5s` tempo-family clustering (`0.5x`, `1x`, `2x`). Added `second_family_ratio` to distinguish true two-tempo splits (e.g., `85 -> 135 BPM`) from quiet-section/transition disagreement, preserving well-supported candidates at calibrated reduced confidence (`0.35–0.45`) with original diagnostic `reliability_reason` retained.
+- **Frequency-Selective Onset Weighting (`src/streaming.rs`, `src/features/bpm.rs`):** Extracted `p95`- and SNR-normalized `40–150 Hz` (low), `150–2000 Hz` (mid), and `2000–8000 Hz` (high) onset envelopes in Pass 2 without extra FFT passes. Used band-balanced onset fallback when `ambiguous_non_octave_peaks` or weak pulse occurs, avoiding loudness bias and preserving mid/high-only material.
+- **Half-Time / Double-Time Disambiguation (`src/features/bpm.rs`):** Fixed asymmetric `>= 165 BPM` promotion (`min_strong_acf` raised from `0.28` to `0.65`, gated `ioi_promote` on multi-step salient IOI), added `158–200 BPM` local-mean-centered low/mid band accent asymmetry checks for half-time demotion, and added `40–150 Hz` kick periodicity checks for `< 72 BPM` half-time trap patterns.
+- **Continuous Danceability (`src/features/danceability.rs`, `src/engine.rs`):** Removed the binary `0.35x` penalty cliff when `!is_reliable`; added `compute_danceability_with_flux` using `raw_bpm_candidate` scaled proportionally by `bpm_confidence`, `pulse_clarity`, and `flux_density` to eliminate score collapse on rhythmic `bpm = 0` tracks without inflating non-rhythmic signals.
+- **Energy & Valence Calibration (`src/features/energy.rs`, `src/features/valence.rs`):** Reduced mastering-loudness (`rms_norm`) dominance in `energy` (`0.25 -> 0.15`), shifted sigmoid center (`0.40 -> 0.50`), tightened `valence` consonance range (`[-0.35, 0.65]`), gated mode weight by `key_corr_strength`, and added smooth contrast expansion (`k=4.8, x0=0.50`).
+- **Acousticness Decoupling (`src/features/acousticness.rs`, `src/streaming.rs`):** Elevated HPSS `harmonic_ratio` weight (`0.05 -> 0.20`), reduced `warmth_score` overlap with `energy` (`0.20 -> 0.10`, `[-26, -3]` dB), and recalibrated sigmoid (`k=6.0, x0=0.55`).
+- **Diagnostics & Tests (`src/lib.rs`, `src/engine.rs`, `src/main.rs`, `tests/v110_calibration.rs`, `tests/v111_rc1_calibration.rs`):** Added backward-compatible `analyze_*_with_diagnostics` API and `--diagnostics` CLI flag, plus deterministic calibration and regression test suites.
+
 ## [1.0.1] - 2026-12-15
 
 ### CLI & Documentation

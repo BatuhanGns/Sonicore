@@ -14,8 +14,11 @@ sonicore [OPTIONS] --input <PATH>
 | `--json` | — | none | `false` | Emit compact JSON output |
 | `--pretty` | — | none | `false` | Emit pretty-printed JSON output (takes precedence if combined with `--json`) |
 | `--confidence` | — | none | `false` | Include independent `FeatureConfidences` indicators in the output |
+| `--diagnostics` | — | none | `false` | Include internal tempo and reliability diagnostics (`AnalysisDiagnostics`) in JSON output (`--json` or `--pretty`); implies `features` and `confidences` in the JSON envelope |
 | `--help` | `-h` | none | — | Print help |
-| `--version` | `-V` | none | — | Print version (`sonicore 1.0.1`) |
+| `--version` | `-V` | none | — | Print version (`sonicore 1.1.0`) |
+
+> **Note:** In default human-readable mode (without `--json` or `--pretty`), `--diagnostics` does not alter `stdout`. Use `--json --diagnostics` or `--pretty --diagnostics` to inspect `diagnostics.tempo`.
 
 ## Examples
 
@@ -26,21 +29,21 @@ sonicore --input track.wav
 ```
 
 ```text
-acousticness : 0.7185
-energy       : 0.4541
-bpm          : 0.00
-danceability : 0.0522
-valence      : 0.5892
+acousticness : 0.3795
+energy       : 0.6835
+bpm          : 117.82
+danceability : 0.6557
+valence      : 0.5681
 ```
 
-### 2. Compact JSON
+### 2. Compact JSON (Backward-Compatible Standard Format)
 
 ```bash
 sonicore --input track.wav --json
 ```
 
 ```json
-{"acousticness":0.7185,"energy":0.4541,"bpm":0.0,"danceability":0.0522,"valence":0.5892}
+{"acousticness":0.3795,"energy":0.6835,"bpm":117.82,"danceability":0.6557,"valence":0.5681}
 ```
 
 ### 3. Pretty JSON with Confidence Indicators
@@ -52,18 +55,56 @@ sonicore --input track.wav --json --pretty --confidence
 ```json
 {
   "features": {
-    "acousticness": 0.7185,
-    "energy": 0.4541,
-    "bpm": 0.0,
-    "danceability": 0.0522,
-    "valence": 0.5892
+    "acousticness": 0.3795,
+    "energy": 0.6835,
+    "bpm": 117.82,
+    "danceability": 0.6557,
+    "valence": 0.5681
   },
   "confidences": {
     "acousticness": 1.0,
     "energy": 1.0,
-    "bpm": 0.0,
-    "danceability": 0.0,
-    "valence": 0.8112
+    "bpm": 0.5354,
+    "danceability": 0.5644,
+    "valence": 0.462
+  }
+}
+```
+
+### 4. Pretty JSON with Tempo Diagnostics
+
+```bash
+sonicore --input track.wav --json --pretty --diagnostics
+```
+
+```json
+{
+  "features": {
+    "acousticness": 0.3795,
+    "energy": 0.6835,
+    "bpm": 117.82,
+    "danceability": 0.6557,
+    "valence": 0.5681
+  },
+  "confidences": {
+    "acousticness": 1.0,
+    "energy": 1.0,
+    "bpm": 0.5354,
+    "danceability": 0.5644,
+    "valence": 0.462
+  },
+  "diagnostics": {
+    "tempo": {
+      "raw_bpm_candidate": 117.82,
+      "continuous_confidence": 0.5354,
+      "pulse_clarity": 0.5934,
+      "beat_regularity": 0.8461,
+      "window_active_count": 15,
+      "window_family_agree_ratio": 0.6199,
+      "window_exact_agree_ratio": 0.6199,
+      "window_octave_conflict_ratio": 0.0,
+      "reliability_reason": "reliable"
+    }
   }
 }
 ```

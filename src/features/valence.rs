@@ -87,7 +87,7 @@ fn compute_frame_consonance(chroma: &Array2<f64>) -> f64 {
             }
         }
         let frame_cons = if den > 1e-4 {
-            minmax_norm(num / den, -0.5, 0.8)
+            minmax_norm(num / den, -0.35, 0.65)
         } else {
             0.55
         };
@@ -140,7 +140,7 @@ pub fn compute_valence(
             }
         }
         let confidence = best_maj.max(best_min).clamp(0.0, 1.0);
-        let raw_mode = sigmoid(best_maj - best_min, 6.0, 0.0);
+        let raw_mode = sigmoid(best_maj - best_min, 7.5, 0.0);
         0.5 + confidence * (raw_mode - 0.5)
     } else {
         0.5
@@ -157,24 +157,37 @@ pub fn compute_valence(
     let consonance = compute_frame_consonance(chroma);
 
     // 4. Doğrusal olmayan tempo eğrisi (yüksek tempolarda yapay taban olmadan)
-    let score = if tempo.is_reliable {
-        let mut tempo_val = (-0.5 * ((tempo.bpm - 120.0) / 45.0).powi(2)).exp();
-        if tempo.bpm < 120.0 {
-            tempo_val *= 0.85 + 0.15 * minmax_norm(tempo.bpm, 60.0, 120.0);
+    let cand_bpm = if tempo.bpm > 0.0 {
+        tempo.bpm
+    } else {
+        tempo.raw_bpm_candidate
+    };
+    let tempo_w = if tempo.is_reliable && cand_bpm > 0.0 {
+        1.0
+    } else if cand_bpm > 0.0 {
+        tempo.bpm_confidence.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    let raw_score = if tempo_w > 1e-6 {
+        let mut tempo_val = (-0.5 * ((cand_bpm - 120.0) / 45.0).powi(2)).exp();
+        if cand_bpm < 120.0 {
+            tempo_val *= 0.85 + 0.15 * minmax_norm(cand_bpm, 60.0, 120.0);
         }
         let rhythmic_stability =
             (0.60 * tempo.pulse_clarity + 0.40 * tempo.beat_regularity).clamp(0.0, 1.0);
 
-        0.30 * mode_score
-            + 0.25 * consonance
-            + 0.20 * tonal_brightness
-            + 0.15 * tempo_val
-            + 0.10 * rhythmic_stability
+        let w_t = 0.15 * tempo_w;
+        let w_r = 0.10 * tempo_w;
+        let rem = 1.0 - w_t - w_r;
+        let base_tone = (0.30 * mode_score + 0.25 * consonance + 0.20 * tonal_brightness) / 0.75;
+        rem * base_tone + w_t * tempo_val + w_r * rhythmic_stability
     } else {
         0.38 * mode_score + 0.37 * consonance + 0.25 * tonal_brightness
     };
 
-    score.clamp(0.0, 1.0)
+    sigmoid(raw_score, 4.8, 0.50).clamp(0.0, 1.0)
 }
 
 /// Ortak `SpectralSummaries` çıktısını kullanarak tekrarlı `spectral_centroid` ve
@@ -208,7 +221,7 @@ pub fn compute_valence_with_summaries(
             }
         }
         let confidence = best_maj.max(best_min).clamp(0.0, 1.0);
-        let raw_mode = sigmoid(best_maj - best_min, 6.0, 0.0);
+        let raw_mode = sigmoid(best_maj - best_min, 7.5, 0.0);
         (0.5 + confidence * (raw_mode - 0.5), confidence)
     } else {
         (0.5, 0.0)
@@ -220,22 +233,43 @@ pub fn compute_valence_with_summaries(
 
     let consonance = compute_frame_consonance(chroma);
 
-    let score = if tempo.is_reliable {
-        let mut tempo_val = (-0.5 * ((tempo.bpm - 120.0) / 45.0).powi(2)).exp();
-        if tempo.bpm < 120.0 {
-            tempo_val *= 0.85 + 0.15 * minmax_norm(tempo.bpm, 60.0, 120.0);
+    let mode_weight_scale = (key_corr_strength / 0.30).clamp(0.25, 1.0);
+    let cand_bpm = if tempo.bpm > 0.0 {
+        tempo.bpm
+    } else {
+        tempo.raw_bpm_candidate
+    };
+    let tempo_w = if tempo.is_reliable && cand_bpm > 0.0 {
+        1.0
+    } else if cand_bpm > 0.0 {
+        tempo.bpm_confidence.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+
+    let w_t = 0.15 * tempo_w;
+    let w_r = 0.10 * tempo_w;
+    let rem = 1.0 - w_t - w_r;
+    let w_mode = 0.40 * mode_weight_scale;
+    let extra = 0.40 - w_mode;
+    let w_cons = 0.33 + 0.55 * extra;
+    let w_bright = 0.27 + 0.45 * extra;
+    let base_tone = w_mode * mode_score + w_cons * consonance + w_bright * tonal_brightness;
+
+    let raw_score = if tempo_w > 1e-6 {
+        let mut tempo_val = (-0.5 * ((cand_bpm - 120.0) / 45.0).powi(2)).exp();
+        if cand_bpm < 120.0 {
+            tempo_val *= 0.85 + 0.15 * minmax_norm(cand_bpm, 60.0, 120.0);
         }
         let rhythmic_stability =
             (0.60 * tempo.pulse_clarity + 0.40 * tempo.beat_regularity).clamp(0.0, 1.0);
-
-        0.30 * mode_score
-            + 0.25 * consonance
-            + 0.20 * tonal_brightness
-            + 0.15 * tempo_val
-            + 0.10 * rhythmic_stability
+        rem * base_tone + w_t * tempo_val + w_r * rhythmic_stability
     } else {
-        0.38 * mode_score + 0.37 * consonance + 0.25 * tonal_brightness
+        base_tone
     };
 
-    (score.clamp(0.0, 1.0), key_corr_strength)
+    (
+        sigmoid(raw_score, 4.8, 0.50).clamp(0.0, 1.0),
+        key_corr_strength,
+    )
 }

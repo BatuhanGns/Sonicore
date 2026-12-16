@@ -1,3 +1,4 @@
+#![allow(clippy::needless_range_loop)]
 #![allow(dead_code)]
 
 use std::f32::consts::PI;

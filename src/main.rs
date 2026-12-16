@@ -27,6 +27,10 @@ struct Cli {
     /// Include independent FeatureConfidences indicators in the output
     #[arg(long, default_value_t = false)]
     confidence: bool,
+
+    /// Include internal tempo and reliability diagnostics in the output
+    #[arg(long, default_value_t = false)]
+    diagnostics: bool,
 }
 
 fn print_error(path: &std::path::Path, err: &EngineError) {
@@ -78,16 +82,26 @@ fn print_error(path: &std::path::Path, err: &EngineError) {
 
 fn run(cli: Cli) -> Result<(), ExitCode> {
     let engine = MusicFeatureEngine::new();
-    let analysis = match engine.analyze_path_with_confidence(&cli.input) {
+    let full = match engine.analyze_path_with_diagnostics(&cli.input) {
         Ok(res) => res,
         Err(err) => {
             print_error(&cli.input, &err);
             return Err(ExitCode::from(1));
         }
     };
+    let analysis = sonicore::MusicAnalysis {
+        features: full.features,
+        confidences: full.confidences,
+    };
 
     if cli.json || cli.pretty {
-        let json_res = if cli.confidence {
+        let json_res = if cli.diagnostics {
+            if cli.pretty {
+                serde_json::to_string_pretty(&full)
+            } else {
+                serde_json::to_string(&full)
+            }
+        } else if cli.confidence {
             if cli.pretty {
                 serde_json::to_string_pretty(&analysis)
             } else {

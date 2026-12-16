@@ -85,7 +85,7 @@ pub fn compute_acousticness_spectral_raw_with_ratio(
 
     // 3. Yüksek/Orta Frekans Oranı (dB) -> Sıcaklık
     let hi_mid_db = 10.0 * (hi_power / mid_power).log10();
-    let warmth_score = 1.0 - minmax_norm(hi_mid_db, -24.0, -6.0);
+    let warmth_score = 1.0 - minmax_norm(hi_mid_db, -26.0, -3.0);
 
     // 4. Üst-bant (2-8 kHz) ve tam-bant spektral düzlük (kopyasız, yalnızca aktif çerçeveler)
     let full_flatness = spectral_flatness(s_mag);
@@ -173,10 +173,10 @@ pub fn compute_acousticness_spectral_raw_with_ratio(
     let rms_cv = var_rms.sqrt() / (mean_rms + 1e-9);
     let dyn_score = minmax_norm(rms_cv, 0.10, 0.75);
 
-    let base_raw = 0.25 * crest_score
+    let base_raw = 0.15 * crest_score
         + 0.25 * no_sub_score
-        + 0.20 * warmth_score
-        + 0.15 * tonal_purity
+        + 0.10 * warmth_score
+        + 0.20 * tonal_purity
         + 0.10 * dyn_score;
     let active_ratio = if n_frames > 0 && !rms.is_empty() {
         (active_frames.len() as f64 / n_frames.min(rms.len()) as f64).clamp(0.0, 1.0)
@@ -189,7 +189,7 @@ pub fn compute_acousticness_spectral_raw_with_ratio(
 /// Ön-skoru HPSS harmonik/vurmalı enerji oranıyla birleştirerek nihai akustiklik değerini üretir.
 pub fn finalize_acousticness(base_raw: f64, harmonic_energy: f64, percussive_energy: f64) -> f64 {
     let harmonic_ratio = harmonic_energy / (harmonic_energy + percussive_energy + 1e-12);
-    sigmoid(base_raw + 0.05 * harmonic_ratio, 5.5, 0.52)
+    sigmoid(base_raw + 0.20 * harmonic_ratio, 6.0, 0.55)
 }
 
 /// Akustiklik (0..1) hesaplar — akustik enstrüman/kayıt vs elektronik/yoğun işlenmiş prodüksiyon ayrımı.

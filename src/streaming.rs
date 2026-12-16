@@ -693,7 +693,7 @@ where
         let sub_ratio = sub_power / (base_power + 1e-12);
         let no_sub_score = 1.0 - minmax_norm(sub_ratio, 0.05, 0.45);
         let hi_mid_db = 10.0 * (hi_power / mid_power).log10();
-        let warmth_score = 1.0 - minmax_norm(hi_mid_db, -24.0, -6.0);
+        let warmth_score = 1.0 - minmax_norm(hi_mid_db, -26.0, -3.0);
 
         let mean_full_flat = if !active_frames.is_empty() {
             active_frames.iter().map(|&t| full_flatness[t]).sum::<f64>()
@@ -742,10 +742,10 @@ where
         let rms_cv = var_rms.sqrt() / (mean_rms + 1e-9);
         let dyn_score = minmax_norm(rms_cv, 0.10, 0.75);
 
-        0.25 * crest_score
+        0.15 * crest_score
             + 0.25 * no_sub_score
-            + 0.20 * warmth_score
-            + 0.15 * tonal_purity
+            + 0.10 * warmth_score
+            + 0.20 * tonal_purity
             + 0.10 * dyn_score
     });
 
@@ -880,6 +880,9 @@ fn slide_sorted_17(sorted: &mut [f64; 17], out_val: f64, in_val: f64) -> f64 {
 
 pub struct Pass2Summary {
     pub onset_env: Vec<f64>,
+    pub low_onset_env: Vec<f64>,
+    pub mid_onset_env: Vec<f64>,
+    pub high_onset_env: Vec<f64>,
     pub harmonic_energy: f64,
     pub percussive_energy: f64,
     pub bass_perc_power: f64,
@@ -908,6 +911,9 @@ where
     if n_frames == 0 || n_freqs == 0 {
         return Ok(Pass2Summary {
             onset_env: Vec::new(),
+            low_onset_env: Vec::new(),
+            mid_onset_env: Vec::new(),
+            high_onset_env: Vec::new(),
             harmonic_energy: 0.0,
             percussive_energy: 0.0,
             bass_perc_power: 0.0,
@@ -927,6 +933,22 @@ where
         .map(|&f| (20.0..=250.0).contains(&f))
         .collect();
     let is_hf: Vec<bool> = p1.freqs.iter().map(|&f| f > 3000.0).collect();
+    // Frekans-seçici ritmik bantlar: 40-150 Hz (kick/bas), 150-2000 Hz (trampet/orta), 2000-8000 Hz (hi-hat/tiz)
+    let band_id: Vec<u8> = p1
+        .freqs
+        .iter()
+        .map(|&f| {
+            if (40.0..=150.0).contains(&f) {
+                1
+            } else if f > 150.0 && f <= 2000.0 {
+                2
+            } else if f > 2000.0 && f <= 8000.0 {
+                3
+            } else {
+                0
+            }
+        })
+        .collect();
 
     // Kroma eşleme tablosu (bir kez hazırlanır)
     enum ChromaMap {
@@ -966,6 +988,9 @@ where
     let mut p_win = [0.0_f64; WIN_H];
 
     let mut onset_env = vec![0.0_f64; n_frames];
+    let mut low_onset_env = vec![0.0_f64; n_frames];
+    let mut mid_onset_env = vec![0.0_f64; n_frames];
+    let mut high_onset_env = vec![0.0_f64; n_frames];
     let mut chroma = Array2::<f64>::zeros((12, n_frames));
     let mut harmonic_energy = 0.0_f64;
     let mut percussive_energy = 0.0_f64;
@@ -977,60 +1002,70 @@ where
 
     let mut in_frame = 0usize;
 
-    let mut eval_hpss_frame = |out_t: usize, ring: &[Vec<f64>], prev_perc_ln: &mut [f64]| -> f64 {
-        let center_slot = out_t % WIN_H;
-        let mut flux_p = 0.0_f64;
+    let mut eval_hpss_frame =
+        |out_t: usize, ring: &[Vec<f64>], prev_perc_ln: &mut [f64]| -> (f64, f64, f64, f64) {
+            let center_slot = out_t % WIN_H;
+            let mut flux_p = 0.0_f64;
+            let mut flux_p_low = 0.0_f64;
+            let mut flux_p_mid = 0.0_f64;
+            let mut flux_p_high = 0.0_f64;
 
-        let center_row = &ring[center_slot];
-        for (off, slot) in p_win.iter_mut().enumerate() {
-            let ck = (off as isize - HALF_P as isize).clamp(0, (n_freqs - 1) as isize) as usize;
-            *slot = center_row[ck];
-        }
-        p_win.sort_by(f64::total_cmp);
-
-        for k in 0..n_freqs {
-            for (off, slot) in h_win.iter_mut().enumerate() {
-                let raw_t = out_t as isize + off as isize - HALF_H as isize;
-                let ct = raw_t.clamp(0, (n_frames - 1) as isize) as usize;
-                *slot = ring[ct % WIN_H][k];
+            let center_row = &ring[center_slot];
+            for (off, slot) in p_win.iter_mut().enumerate() {
+                let ck = (off as isize - HALF_P as isize).clamp(0, (n_freqs - 1) as isize) as usize;
+                *slot = center_row[ck];
             }
-            let h_val = median17_sort_network(&mut h_win);
+            p_win.sort_by(f64::total_cmp);
 
-            let p_val = if k == 0 {
-                p_win[HALF_P]
-            } else {
-                let ck_out =
-                    ((k as isize - 1) - HALF_P as isize).clamp(0, (n_freqs - 1) as isize) as usize;
-                let ck_in =
-                    (k as isize + HALF_P as isize).clamp(0, (n_freqs - 1) as isize) as usize;
-                slide_sorted_17(&mut p_win, center_row[ck_out], center_row[ck_in])
-            };
-
-            let h_p = h_val * h_val;
-            let p_p = p_val * p_val;
-            let denom = h_p + p_p + 1e-12;
-            let mag = ring[center_slot][k];
-            let s_h = mag * (h_p / denom);
-            let s_p = mag * (p_p / denom);
-
-            harmonic_energy += s_h * s_h;
-            let sp2 = s_p * s_p;
-            percussive_energy += sp2;
-            if is_bass[k] {
-                bass_perc_power += sp2;
-            }
-
-            let ln_p = (10.0 * s_p).ln_1p();
-            if out_t > 0 {
-                let d = ln_p - prev_perc_ln[k];
-                if d > 0.0 {
-                    flux_p += d;
+            for k in 0..n_freqs {
+                for (off, slot) in h_win.iter_mut().enumerate() {
+                    let raw_t = out_t as isize + off as isize - HALF_H as isize;
+                    let ct = raw_t.clamp(0, (n_frames - 1) as isize) as usize;
+                    *slot = ring[ct % WIN_H][k];
                 }
+                let h_val = median17_sort_network(&mut h_win);
+
+                let p_val = if k == 0 {
+                    p_win[HALF_P]
+                } else {
+                    let ck_out = ((k as isize - 1) - HALF_P as isize)
+                        .clamp(0, (n_freqs - 1) as isize) as usize;
+                    let ck_in =
+                        (k as isize + HALF_P as isize).clamp(0, (n_freqs - 1) as isize) as usize;
+                    slide_sorted_17(&mut p_win, center_row[ck_out], center_row[ck_in])
+                };
+
+                let h_p = h_val * h_val;
+                let p_p = p_val * p_val;
+                let denom = h_p + p_p + 1e-12;
+                let mag = ring[center_slot][k];
+                let s_h = mag * (h_p / denom);
+                let s_p = mag * (p_p / denom);
+
+                harmonic_energy += s_h * s_h;
+                let sp2 = s_p * s_p;
+                percussive_energy += sp2;
+                if is_bass[k] {
+                    bass_perc_power += sp2;
+                }
+
+                let ln_p = (10.0 * s_p).ln_1p();
+                if out_t > 0 {
+                    let d = ln_p - prev_perc_ln[k];
+                    if d > 0.0 {
+                        flux_p += d;
+                        match band_id[k] {
+                            1 => flux_p_low += d,
+                            2 => flux_p_mid += d,
+                            3 => flux_p_high += d,
+                            _ => {}
+                        }
+                    }
+                }
+                prev_perc_ln[k] = ln_p;
             }
-            prev_perc_ln[k] = ln_p;
-        }
-        flux_p
-    };
+            (flux_p, flux_p_low, flux_p_mid, flux_p_high)
+        };
 
     let mut on_frame = |mag_col: &[f64], _rms_t: f64| -> Result<()> {
         if in_frame >= n_frames {
@@ -1042,6 +1077,9 @@ where
         let mut log_sum = 0.0_f64;
         let mut power_sum_flat = 0.0_f64;
         let mut flux_all = 0.0_f64;
+        let mut flux_all_low = 0.0_f64;
+        let mut flux_all_mid = 0.0_f64;
+        let mut flux_all_high = 0.0_f64;
 
         for k in 0..n_freqs {
             let m = mag_col[k] * inv_mean;
@@ -1063,6 +1101,12 @@ where
                 let d = ln_a - prev_all_ln[k];
                 if d > 0.0 {
                     flux_all += d;
+                    match band_id[k] {
+                        1 => flux_all_low += d,
+                        2 => flux_all_mid += d,
+                        3 => flux_all_high += d,
+                        _ => {}
+                    }
                 }
             }
             prev_all_ln[k] = ln_a;
@@ -1096,13 +1140,20 @@ where
         }
         if in_frame > 0 {
             onset_env[in_frame] += 0.3 * flux_all;
+            low_onset_env[in_frame] += 0.3 * flux_all_low;
+            mid_onset_env[in_frame] += 0.3 * flux_all_mid;
+            high_onset_env[in_frame] += 0.3 * flux_all_high;
         }
 
         if in_frame >= HALF_H {
             let out_t = in_frame - HALF_H;
-            let flux_p = eval_hpss_frame(out_t, &ring, &mut prev_perc_ln);
+            let (flux_p, fl_low, fl_mid, fl_high) =
+                eval_hpss_frame(out_t, &ring, &mut prev_perc_ln);
             if out_t > 0 {
                 onset_env[out_t] += 0.7 * flux_p;
+                low_onset_env[out_t] += 0.7 * fl_low;
+                mid_onset_env[out_t] += 0.7 * fl_mid;
+                high_onset_env[out_t] += 0.7 * fl_high;
             }
         }
 
@@ -1118,20 +1169,21 @@ where
 
     // Kuyruktaki son `HALF_H` çerçeve (veya `n_frames <= HALF_H` ise tüm çerçeveler)
     let tail_start = n_frames.saturating_sub(HALF_H);
-    for (out_t, onset_slot) in onset_env
-        .iter_mut()
-        .enumerate()
-        .take(n_frames)
-        .skip(tail_start)
-    {
-        let flux_p = eval_hpss_frame(out_t, &ring, &mut prev_perc_ln);
+    for out_t in tail_start..n_frames {
+        let (flux_p, fl_low, fl_mid, fl_high) = eval_hpss_frame(out_t, &ring, &mut prev_perc_ln);
         if out_t > 0 {
-            *onset_slot += 0.7 * flux_p;
+            onset_env[out_t] += 0.7 * flux_p;
+            low_onset_env[out_t] += 0.7 * fl_low;
+            mid_onset_env[out_t] += 0.7 * fl_mid;
+            high_onset_env[out_t] += 0.7 * fl_high;
         }
     }
 
     Ok(Pass2Summary {
         onset_env,
+        low_onset_env,
+        mid_onset_env,
+        high_onset_env,
         harmonic_energy,
         percussive_energy,
         bass_perc_power,

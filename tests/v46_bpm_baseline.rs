@@ -15,6 +15,7 @@ struct BaselineCase {
 }
 
 #[test]
+#[allow(clippy::print_literal)]
 fn v46_a_synthetic_bpm_baseline_report() {
     let sr = 22050_u32;
     let engine = MusicFeatureEngine::new();

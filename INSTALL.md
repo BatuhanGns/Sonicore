@@ -34,16 +34,18 @@ cargo install --path . --root /tmp/sonicore-install --locked
 ## Running Verification Tests
 
 ```bash
-cargo fmt --check
-cargo clippy -- -D warnings
-cargo test --release --all-features --lib --bins --test golden --test integration --test reference_tracks --test synthetic --test v051_median_validation --test v053_sliding_median
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test --release
 ```
+
+Tests that depend on optional local `test_audio/` fixtures (`reference_tracks`, `v052_secondary_profile`, the real-audio section of `v054_flatness_research`, and `v46_stage5a_real_audio`) detect fixture availability and explicitly report a skip when `test_audio/` is absent from a packaged source archive.
 
 ## Platform Compatibility Status
 
 | Platform | Architecture | Status | Notes |
 |---|---|---|---|
-| Linux | `x86_64-unknown-linux-gnu` | **PASS** | Verified (`rustc 1.100.1`, release build, test suite, 20-track regression, clean offline install) |
+| Linux | `x86_64-unknown-linux-gnu` | **PASS** | Verified (`rustc 1.100.1`, release build, test suite, WASM `cargo check`, clean offline install) |
 | Android Termux | `aarch64-linux-android` | **NOT TESTED** | Not executed on device in this environment |
-| Windows | `x86_64-pc-windows-msvc` | **NOT TESTED** | Not executed in this environment |
-| macOS | `aarch64-apple-darwin` | **NOT TESTED** | Not executed in this environment |
+| Windows | `x86_64-pc-windows-msvc` | **NOT TESTED** | Not executed on device in this environment |
+| macOS | `aarch64-apple-darwin` | **NOT TESTED** | Not executed on device in this environment |
