@@ -1,4 +1,4 @@
-use std::{collections::VecDeque, fs::File, path::Path};
+use std::{collections::VecDeque, path::Path};
 
 use ndarray::Array2;
 use rubato::{
@@ -7,43 +7,18 @@ use rubato::{
 use rustfft::{num_complex::Complex, Fft, FftPlanner};
 use symphonia::core::{
     audio::SampleBuffer, codecs::DecoderOptions, errors::Error as SymphoniaError,
-    formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint,
 };
 
 use crate::{
     dsp::{normalization::minmax_norm, stft::hann_window},
     error::{EngineError, Result},
+    io::open_and_select_audio,
 };
 
 /// Ses dosyasının örnekleme hızını tam decode yapmadan başlık üzerinden okur.
 pub fn probe_sample_rate<P: AsRef<Path>>(path: P) -> Result<u32> {
-    let path_ref = path.as_ref();
-    let file = File::open(path_ref)?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-
-    let probed = symphonia::default::get_probe()
-        .format(
-            &hint,
-            mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
-        )
-        .map_err(|e| EngineError::Decode(e.to_string()))?;
-
-    let track = probed
-        .format
-        .default_track()
-        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
-
-    track
-        .codec_params
-        .sample_rate
-        .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))
+    let (_format, _track_id, sr, _codec_params) = open_and_select_audio(path.as_ref())?;
+    Ok(sr)
 }
 
 /// `symphonia` ile ses dosyasını paket bazlı çözer; tam dosya PCM vektörü oluşturmadan
@@ -53,37 +28,10 @@ where
     P: AsRef<Path>,
     F: FnMut(&[f64]) -> Result<()>,
 {
-    let path_ref = path.as_ref();
-    let file = File::open(path_ref)?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
-    }
-
-    let probed = symphonia::default::get_probe()
-        .format(
-            &hint,
-            mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
-        )
-        .map_err(|e| EngineError::Decode(e.to_string()))?;
-
-    let mut format = probed.format;
-    let track = format
-        .default_track()
-        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
-
-    let track_id = track.id;
-    let sr = track
-        .codec_params
-        .sample_rate
-        .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))?;
+    let (mut format, track_id, sr, codec_params) = open_and_select_audio(path.as_ref())?;
 
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
+        .make(&codec_params, &DecoderOptions::default())
         .map_err(|e| EngineError::Decode(e.to_string()))?;
 
     let mut sample_buf: Option<SampleBuffer<f32>> = None;

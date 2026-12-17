@@ -2,6 +2,22 @@
 
 All notable changes to **Sonicore** (formerly `music-feature-engine`) are documented in this file.
 
+## [1.1.1] - 2026-12-17
+
+### Added
+- Added M4A/MP4 audio container support (`symphonia` `isomp4`).
+- Added AAC audio codec and raw ADTS stream support (`symphonia` `aac`).
+- Added OGG Vorbis support (`symphonia` `ogg`, `vorbis`).
+- Added AIFF audio file support (`symphonia` `aiff`, `pcm`).
+
+### Improved
+- Switched `symphonia` to explicit `default-features = false` with only required format and codec features (`wav`, `flac`, `mp3`, `pcm`, `aac`, `isomp4`, `ogg`, `vorbis`, `aiff`), removing unused `adpcm` and `mkv` defaults.
+- Extended content-based audio format detection (`src/io.rs`) with extensionless/misleading-extension fallback re-probing and multi-stream MP4 audio track selection.
+- Improved decoder error classification to distinguish empty input, unsupported media containers, and corrupted headers of supported formats.
+- Shared `open_and_select_audio` between `src/io.rs` and `src/streaming.rs` to remove duplicated probe logic.
+- Expanded audio format regression coverage in `tests/v111_format_support.rs`.
+- Updated CLI help text and error hints in `src/main.rs` for all 8 supported formats.
+
 ## [1.1.0] - 2026-12-16
 
 ### Real-World Calibration, Tempo Reliability & Feature Distribution

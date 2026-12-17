@@ -10,13 +10,13 @@ sonicore [OPTIONS] --input <PATH>
 
 | Flag | Short | Argument | Default | Description |
 |---|---|---|---|---|
-| `--input` | `-i` | `<PATH>` | *(required)* | Path to the audio file to analyze (`WAV`, `FLAC`, `MP3`) |
+| `--input` | `-i` | `<PATH>` | *(required)* | Path to the audio file to analyze (`WAV`, `FLAC`, `MP3`, `M4A`, `MP4`, `AAC`, `OGG Vorbis`, `AIFF`) |
 | `--json` | — | none | `false` | Emit compact JSON output |
 | `--pretty` | — | none | `false` | Emit pretty-printed JSON output (takes precedence if combined with `--json`) |
 | `--confidence` | — | none | `false` | Include independent `FeatureConfidences` indicators in the output |
 | `--diagnostics` | — | none | `false` | Include internal tempo and reliability diagnostics (`AnalysisDiagnostics`) in JSON output (`--json` or `--pretty`); implies `features` and `confidences` in the JSON envelope |
 | `--help` | `-h` | none | — | Print help |
-| `--version` | `-V` | none | — | Print version (`sonicore 1.1.0`) |
+| `--version` | `-V` | none | — | Print version (`sonicore 1.1.1`) |
 
 > **Note:** In default human-readable mode (without `--json` or `--pretty`), `--diagnostics` does not alter `stdout`. Use `--json --diagnostics` or `--pretty --diagnostics` to inspect `diagnostics.tempo`.
 

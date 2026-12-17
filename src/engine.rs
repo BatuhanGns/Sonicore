@@ -50,12 +50,12 @@ impl MusicFeatureEngine {
         }
     }
 
-    /// Diskten WAV/FLAC/MP3 dosyasını okuyup 5 müzik özelliğini hesaplar.
+    /// Diskten desteklenen bir ses dosyasını (WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, AIFF) okuyup 5 müzik özelliğini hesaplar.
     pub fn analyze_path<P: AsRef<Path>>(&self, path: P) -> Result<MusicFeatures> {
         Ok(self.analyze_path_with_confidence(path)?.features)
     }
 
-    /// Diskten WAV/FLAC/MP3 dosyasını akışlı (2 geçişli) okuyup özellikleri ve
+    /// Diskten desteklenen bir ses dosyasını (WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, AIFF) akışlı (2 geçişli) okuyup özellikleri ve
     /// bağımsız güvenilirlik göstergelerini döndürür.
     pub fn analyze_path_with_confidence<P: AsRef<Path>>(&self, path: P) -> Result<MusicAnalysis> {
         let full = self.analyze_path_with_diagnostics(path)?;
@@ -65,7 +65,7 @@ impl MusicFeatureEngine {
         })
     }
 
-    /// Diskten WAV/FLAC/MP3 dosyasını akışlı okuyup özellikler, güvenilirlikler ve tanısal bilgileri döndürür.
+    /// Diskten desteklenen bir ses dosyasını (WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, AIFF) akışlı okuyup özellikler, güvenilirlikler ve tanısal bilgileri döndürür.
     pub fn analyze_path_with_diagnostics<P: AsRef<Path>>(
         &self,
         path: P,

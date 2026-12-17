@@ -12,7 +12,7 @@ use sonicore::{EngineError, MusicFeatureEngine};
     about = "Deterministic DSP-based audio feature extraction engine (no machine learning)"
 )]
 struct Cli {
-    /// Path to the audio file to analyze (WAV, FLAC, MP3)
+    /// Path to the audio file to analyze (WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, AIFF)
     #[arg(short, long, value_name = "PATH")]
     input: PathBuf,
 
@@ -53,21 +53,24 @@ fn print_error(path: &std::path::Path, err: &EngineError) {
             }
         },
         EngineError::Decode(msg) => {
-            if msg.contains("unsupported feature") || msg.contains("no suitable") {
+            if msg.contains("Unsupported audio format")
+                || msg.contains("unsupported feature")
+                || msg.contains("no suitable")
+            {
                 eprintln!("error: Unsupported or invalid audio format: {p}");
                 eprintln!("detail: {msg}");
-                eprintln!("hint: Supported formats are WAV, FLAC, and MP3.");
+                eprintln!("hint: Supported formats are WAV, FLAC, MP3, M4A, MP4 (audio), AAC, OGG Vorbis, and AIFF.");
             } else {
                 eprintln!("error: Failed to decode audio file: {p}");
                 eprintln!("detail: {msg}");
                 eprintln!(
-                    "hint: Verify that the file is a valid, uncorrupted WAV, FLAC, or MP3 file."
+                    "hint: Verify that the file is a valid, uncorrupted WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, or AIFF file."
                 );
             }
         }
         EngineError::EmptyAudio => {
             eprintln!("error: Audio data is empty or has an invalid sample rate: {p}");
-            eprintln!("hint: Provide a non-empty WAV, FLAC, or MP3 file.");
+            eprintln!("hint: Provide a non-empty WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, or AIFF file.");
         }
         EngineError::Resample(msg) => {
             eprintln!("error: Failed to resample audio file: {p}");

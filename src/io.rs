@@ -1,48 +1,212 @@
-use std::{fs::File, path::Path};
+use std::{
+    fs::File,
+    io::{Read, Seek, SeekFrom},
+    path::Path,
+};
 
 use rubato::{
     Resampler, SincFixedIn, SincInterpolationParameters, SincInterpolationType, WindowFunction,
 };
 use symphonia::core::{
-    audio::SampleBuffer, codecs::DecoderOptions, errors::Error as SymphoniaError,
-    formats::FormatOptions, io::MediaSourceStream, meta::MetadataOptions, probe::Hint,
+    audio::SampleBuffer,
+    codecs::{CodecParameters, DecoderOptions, CODEC_TYPE_NULL},
+    errors::Error as SymphoniaError,
+    formats::{FormatOptions, FormatReader},
+    io::MediaSourceStream,
+    meta::MetadataOptions,
+    probe::Hint,
 };
 
 use crate::error::{EngineError, Result};
 
-/// WAV, FLAC veya MP3 dosyasını `symphonia` ile çözer ve mono `f64` vektörü + örnekleme hızı döndürür.
-pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<(Vec<f64>, u32)> {
-    let path_ref = path.as_ref();
-    let file = File::open(path_ref)?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+/// Desteklenen kapsayıcı/akış sihirli baytları ile içerik tabanlı ön sınıflandırma.
+/// Yalnızca hata mesajlarını (bozuk vs desteklenmeyen medya) netleştirmek için kullanılır;
+/// gerçek çözümleme kararı Symphonia probe tarafından verilir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ContainerHint {
+    Supported(&'static str),
+    Unsupported(&'static str),
+    Unknown,
+}
 
-    let mut hint = Hint::new();
-    if let Some(ext) = path_ref.extension().and_then(|e| e.to_str()) {
-        hint.with_extension(ext);
+fn sniff_container_header(header: &[u8]) -> ContainerHint {
+    if header.len() >= 12 && &header[0..4] == b"RIFF" {
+        return match &header[8..12] {
+            b"WAVE" => ContainerHint::Supported("WAV"),
+            b"AVI " => ContainerHint::Unsupported("AVI"),
+            b"WEBP" => ContainerHint::Unsupported("WebP"),
+            _ => ContainerHint::Unsupported("RIFF"),
+        };
     }
+    if header.len() >= 12 && &header[0..4] == b"FORM" {
+        return match &header[8..12] {
+            b"AIFF" | b"AIFC" => ContainerHint::Supported("AIFF"),
+            _ => ContainerHint::Unsupported("IFF"),
+        };
+    }
+    if header.len() >= 4 && &header[0..4] == b"fLaC" {
+        return ContainerHint::Supported("FLAC");
+    }
+    if header.len() >= 4 && &header[0..4] == b"OggS" {
+        return ContainerHint::Supported("OGG");
+    }
+    if header.len() >= 8 && &header[4..8] == b"ftyp" {
+        return ContainerHint::Supported("MP4/M4A");
+    }
+    if header.len() >= 4 && &header[0..4] == b"caff" {
+        return ContainerHint::Unsupported("CAF");
+    }
+    if header.len() >= 4 && &header[0..4] == b"\x1a\x45\xdf\xa3" {
+        return ContainerHint::Unsupported("Matroska/WebM");
+    }
+    if header.len() >= 4 && &header[0..4] == b"\x30\x26\xb2\x75" {
+        return ContainerHint::Unsupported("ASF/WMA");
+    }
+    if header.len() >= 4 && &header[0..4] == b"PK\x03\x04" {
+        return ContainerHint::Unsupported("ZIP archive");
+    }
+    if header.len() >= 4 && &header[0..4] == b"%PDF" {
+        return ContainerHint::Unsupported("PDF");
+    }
+    if header.len() >= 8 && &header[0..8] == b"\x89PNG\r\n\x1a\n" {
+        return ContainerHint::Unsupported("PNG image");
+    }
+    if header.len() >= 3 && &header[0..3] == b"\xff\xd8\xff" {
+        return ContainerHint::Unsupported("JPEG image");
+    }
+    if header.len() >= 3 && &header[0..3] == b"ID3" {
+        return ContainerHint::Supported("MP3/ID3");
+    }
+    if header.len() >= 2 && header[0] == 0xFF {
+        // ADTS AAC syncword: 12 bits set (0xFFF), layer bits (bits 1..2 of byte 1) == 0b00
+        if (header[1] & 0xF6) == 0xF0 {
+            return ContainerHint::Supported("AAC (ADTS)");
+        }
+        // MPEG Audio frame syncword: 11 bits set (0xFFE), layer != 0b00
+        if (header[1] & 0xE0) == 0xE0 && (header[1] & 0x06) != 0x00 {
+            return ContainerHint::Supported("MP3");
+        }
+    }
+    ContainerHint::Unknown
+}
 
-    let probed = symphonia::default::get_probe()
+fn read_header_bytes(file: &mut File) -> Result<(u64, [u8; 16], usize)> {
+    let len = file.metadata()?.len();
+    if len == 0 {
+        return Err(EngineError::EmptyAudio);
+    }
+    let mut header = [0u8; 16];
+    let n = file.read(&mut header)?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok((len, header, n))
+}
+
+fn probe_with_hint(
+    file: File,
+    hint: &Hint,
+) -> std::result::Result<Box<dyn FormatReader>, SymphoniaError> {
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    symphonia::default::get_probe()
         .format(
-            &hint,
+            hint,
             mss,
             &FormatOptions::default(),
             &MetadataOptions::default(),
         )
-        .map_err(|e| EngineError::Decode(e.to_string()))?;
+        .map(|probed| probed.format)
+}
 
-    let mut format = probed.format;
+fn format_probe_error(err: SymphoniaError, header: &[u8]) -> EngineError {
+    match sniff_container_header(header) {
+        ContainerHint::Supported(fmt) => {
+            EngineError::Decode(format!("Corrupted or invalid {fmt} audio data: {err}"))
+        }
+        ContainerHint::Unsupported(fmt) => {
+            EngineError::Decode(format!("Unsupported audio format ({fmt}): {err}"))
+        }
+        ContainerHint::Unknown => match err {
+            SymphoniaError::Unsupported(_) => {
+                EngineError::Decode(format!("Unsupported audio format: {err}"))
+            }
+            _ => EngineError::Decode(format!("Failed to detect audio format: {err}")),
+        },
+    }
+}
+
+/// Dosya içeriğini (sihirli baytları) esas alarak ses kapsayıcısını açar ve ilk geçerli
+/// ses parçasını seçer. Uzantı yalnızca ilk ipucu olarak kullanılır; başarısız olursa
+/// uzantısız içerik tabanlı yeniden tarama yapılır.
+pub(crate) fn open_and_select_audio(
+    path: &Path,
+) -> Result<(Box<dyn FormatReader>, u32, u32, CodecParameters)> {
+    let mut file = File::open(path)?;
+    let (_len, header, header_len) = read_header_bytes(&mut file)?;
+    let header_slice = &header[..header_len];
+
+    let mut hint = Hint::new();
+    let has_ext = if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        if !ext.is_empty() {
+            hint.with_extension(ext);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+
+    let format = match probe_with_hint(file, &hint) {
+        Ok(fmt) => fmt,
+        Err(first_err) => {
+            if has_ext {
+                // Uzantı yanıltıcı olabilir (ör. `.txt` veya `.mp3` uzantılı FLAC/M4A);
+                // uzantısız içerik tabanlı probe ile tekrar dene.
+                let mut retry_file = File::open(path)?;
+                retry_file.seek(SeekFrom::Start(0))?;
+                match probe_with_hint(retry_file, &Hint::new()) {
+                    Ok(fmt) => fmt,
+                    Err(second_err) => {
+                        return Err(format_probe_error(second_err, header_slice));
+                    }
+                }
+            } else {
+                return Err(format_probe_error(first_err, header_slice));
+            }
+        }
+    };
+
+    // MP4 gibi çoklu akış içeren kapsayıcılarda ses parçasını güvenle seç.
     let track = format
         .default_track()
-        .ok_or_else(|| EngineError::Decode("No default audio track found".to_string()))?;
+        .filter(|t| t.codec_params.codec != CODEC_TYPE_NULL && t.codec_params.sample_rate.is_some())
+        .or_else(|| {
+            format.tracks().iter().find(|t| {
+                t.codec_params.codec != CODEC_TYPE_NULL && t.codec_params.sample_rate.is_some()
+            })
+        })
+        .ok_or_else(|| {
+            EngineError::Decode(
+                "Unsupported audio format: no supported audio track found".to_string(),
+            )
+        })?;
 
     let track_id = track.id;
     let sr = track
         .codec_params
         .sample_rate
         .ok_or_else(|| EngineError::Decode("Unable to determine sample rate".to_string()))?;
+    let codec_params = track.codec_params.clone();
+
+    Ok((format, track_id, sr, codec_params))
+}
+
+/// Desteklenen bir ses dosyasını (WAV, FLAC, MP3, M4A, MP4, AAC, OGG Vorbis, AIFF)
+/// `symphonia` ile çözer ve mono `f64` vektörü + örnekleme hızı döndürür.
+pub fn decode_audio_file<P: AsRef<Path>>(path: P) -> Result<(Vec<f64>, u32)> {
+    let (mut format, track_id, sr, codec_params) = open_and_select_audio(path.as_ref())?;
 
     let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
+        .make(&codec_params, &DecoderOptions::default())
         .map_err(|e| EngineError::Decode(e.to_string()))?;
 
     let mut mono_samples: Vec<f64> = Vec::new();

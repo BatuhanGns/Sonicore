@@ -66,3 +66,25 @@ Results from these two methodologies use different datasets and measurement harn
 - **Danceability Continuity:** Eliminated the binary `0.35×` penalty cliff on `bpm = 0` tracks using `raw_bpm_candidate` scaled by `bpm_confidence`, `pulse_clarity`, and `flux_density`, reducing `Corr(BPM, Danceability)` from `+0.8573` to `+0.5541`.
 - **Memory Footprint:** Median Peak RSS dropped by **43.0%** (`19,896 KB → 11,340 KB`) and maximum Peak RSS dropped from `20,508 KB` to `12,072 KB`.
 - **Track-Level Regression Review (`v1.1.0-beta` → `v1.1.0`):** `57` tracks were recovered from `bpm = 0`, `2` tracks shifted `nonzero → 0` due to weak pulse clarity (`4034101511` *KAVAK, BAKAN — EYVAH*: `pulse_clarity=0.2378`, `beat_regularity=0.0401`, `ioi_contradicts_acf`; `3999968221` *Lvbel C5, AKDO — DAVAI DAVAI*: `pulse_clarity=0.2233`, `ambiguous_non_octave_peaks`), `4` halved octaves, `2` doubled octaves, and `10` non-octave metrical-level shifts.
+
+---
+
+## C. Extended Format Support Benchmark (`v1.1.0` vs `v1.1.1`)
+
+**Test Input:** Synthetic 30-second stereo `44.1 kHz` rhythmic/harmonic track (`120 BPM` pulse envelope) encoded with `ffmpeg` into all 8 supported formats.
+**Methodology:** Single-process CLI execution (`sonicore -i <file> --json`) measured via `os.wait4(pid, 0)` (`ru_maxrss` and wall clock time).
+
+**Release Binary Sizes:** `v1.1.0` = `3,796,888` bytes | `v1.1.1` = `4,006,368` bytes (`+209,480` bytes / `+5.5%`).
+
+| Format | File Size | `v1.1.0` Peak RSS (Wall) | `v1.1.1` Peak RSS (Wall) | JSON Parity / Output |
+|---|---:|---|---|---|
+| `WAV` | `5,292,044 B` | `11,008 KB (447.7 ms)` | `11,008 KB (428.9 ms)` | Bit-exact (`v1.1.0 == v1.1.1`) |
+| `FLAC` | `502,337 B` | `11,008 KB (428.9 ms)` | `11,008 KB (436.2 ms)` | Bit-exact (`v1.1.0 == v1.1.1`) |
+| `MP3` | `721,650 B` | `11,008 KB (451.6 ms)` | `11,008 KB (449.2 ms)` | Bit-exact (`v1.1.0 == v1.1.1`) |
+| `M4A` (AAC) | `723,751 B` | N/A | `11,008 KB (459.7 ms)` | `bpm=119.81, energy=0.1774, acoustic=0.7722` |
+| `MP4` (AAC) | `723,771 B` | N/A | `11,008 KB (454.9 ms)` | `bpm=119.81, energy=0.1774, acoustic=0.7722` |
+| `AAC` (ADTS) | `726,823 B` | N/A | `11,008 KB (464.9 ms)` | `bpm=119.81, energy=0.1774, acoustic=0.7722` |
+| `OGG` (Vorbis) | `112,599 B` | N/A | `11,008 KB (425.9 ms)` | `bpm=119.81, energy=0.1776, acoustic=0.8456` |
+| `AIFF` (PCM) | `5,292,054 B` | N/A | `11,008 KB (428.8 ms)` | `bpm=119.81, energy=0.1773, acoustic=0.7697` |
+
+Peak RSS remained identical (`11,008 KB`) across all 8 formats, confirming zero memory regression from extended container/codec support.

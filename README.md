@@ -4,7 +4,7 @@
 
 *Deterministic Audio Feature Engine — Rust, DSP-based, no machine learning.*
 
-Sonicore (**v1.1.0**) is a 100% deterministic, ML-free Digital Signal Processing (DSP) library and CLI tool written in safe Rust (`#![forbid(unsafe_code)]`) for extracting five core musical features from audio files (`WAV`, `FLAC`, `MP3`):
+Sonicore (**v1.1.1**) is a 100% deterministic, ML-free Digital Signal Processing (DSP) library and CLI tool written in safe Rust (`#![forbid(unsafe_code)]`) for extracting five core musical features from audio files (`WAV`, `FLAC`, `MP3`, `M4A`, `MP4`, `AAC`, `OGG Vorbis`, `AIFF`):
 
 - **Acousticness** (`0.0..=1.0`)
 - **Energy** (`0.0..=1.0`)
@@ -26,7 +26,20 @@ Each feature is accompanied by an independent, non-probabilistic evidence indica
 
 ## Supported Input Formats & Limitations
 
-- **Audio Formats:** `WAV` (PCM & IEEE Float), `FLAC`, and `MP3` via `symphonia` (mono and stereo, arbitrary sample rates resampled to `22050 Hz` via `rubato`).
+- **Audio Formats (pure Rust via `symphonia`, `default-features = false`):**
+
+| Format | Type | Container | Codec | Symphonia Feature(s) | Status |
+|---|---|---|---|---|---|
+| `WAV` | Container + PCM | RIFF WAVE | PCM / IEEE Float | `wav`, `pcm` | Supported (existing) |
+| `FLAC` | Container + Codec | FLAC | FLAC | `flac` | Supported (existing) |
+| `MP3` | Stream + Codec | MPEG Audio | MP3 | `mp3` | Supported (existing) |
+| `M4A` | Container | ISO BMFF / MP4 | AAC-LC | `isomp4`, `aac` | Supported (new in `v1.1.1`) |
+| `MP4` (audio) | Container | ISO BMFF / MP4 | AAC-LC | `isomp4`, `aac` | Supported (new in `v1.1.1`) |
+| `AAC` | Raw stream | ADTS | AAC-LC | `aac` | Supported (new in `v1.1.1`) |
+| `OGG Vorbis` | Container + Codec | OGG | Vorbis | `ogg`, `vorbis` | Supported (new in `v1.1.1`) |
+| `AIFF` | Container + PCM | FORM/AIFF | PCM | `aiff`, `pcm` | Supported (new in `v1.1.1`) |
+
+All formats are detected from file contents (magic bytes) rather than relying solely on filename extensions, decoded into the same internal mono `f64` stream, and resampled to `22050 Hz` via `rubato` before entering the identical DSP pipeline.
 - **Streaming Memory Footprint:** Two-pass streaming architecture keeps Peak RSS low (`~6.4 MB` on the 20-track local benchmark; `11,340 KB` median / `12,072 KB` max on the 473-track Deezer preview benchmark).
 - **Limitations:**
   - `BPM` returns `0.0` when rhythmic pulse is absent, too short (`< 1.5s`), or rhythmically ambiguous.
@@ -74,7 +87,7 @@ Only Linux `x86_64` has been directly tested in this environment (see [INSTALL.m
 - [CLI_USAGE.md](CLI_USAGE.md) — Command-line options, JSON formats, exit codes, and examples
 - [ALGORITHM_OVERVIEW.md](ALGORITHM_OVERVIEW.md) — DSP pipeline, feature formulas, confidence metrics, and limitations
 - [BENCHMARKS.md](BENCHMARKS.md) — Historical and `v1.1.0` benchmarks, methodology, and hardware limitations
-- [CHANGELOG.md](CHANGELOG.md) — Release history from `V4.6` through `1.1.0`
+- [CHANGELOG.md](CHANGELOG.md) — Release history from `V4.6` through `1.1.1`
 
 ---
 

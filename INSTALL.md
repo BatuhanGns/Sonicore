@@ -35,7 +35,7 @@ cargo install --path . --root /tmp/sonicore-install --locked
 
 ```bash
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo test --release
 ```
 
@@ -45,7 +45,7 @@ Tests that depend on optional local `test_audio/` fixtures (`reference_tracks`, 
 
 | Platform | Architecture | Status | Notes |
 |---|---|---|---|
-| Linux | `x86_64-unknown-linux-gnu` | **PASS** | Verified (`rustc 1.100.1`, release build, test suite, WASM `cargo check`, clean offline install) |
+| Linux | `x86_64-unknown-linux-gnu` | **PASS** | Verified `v1.1.1` (`rustc 1.100.1`, release build, full test suite incl. `v111_format_support`, `wasm32-unknown-unknown` `cargo check`, `clippy -D warnings`) |
 | Android Termux | `aarch64-linux-android` | **NOT TESTED** | Not executed on device in this environment |
 | Windows | `x86_64-pc-windows-msvc` | **NOT TESTED** | Not executed on device in this environment |
 | macOS | `aarch64-apple-darwin` | **NOT TESTED** | Not executed on device in this environment |
